@@ -6,7 +6,8 @@ that scans, runs OCR on, indexes and archives documents, as a stack for
 
 Everything is built from nixpkgs: Paperless-ngx (web server, Celery beat
 scheduler, Celery worker and document consumer), PostgreSQL 17, Redis,
-[Apache Tika](https://tika.apache.org) and [Gotenberg](https://gotenberg.dev).
+[Apache Tika](https://tika.apache.org) and [Gotenberg](https://gotenberg.dev)
+(pinned at 8.40.0 in `gotenberg.nix` until Paperless-ngx supports Gotenberg 9).
 Tika and Gotenberg handle Office documents (`.docx`, `.xlsx`, `.odt`) and
 email files alongside PDFs and images.
 
@@ -99,11 +100,11 @@ without the Tantivy search index, logs or scheduler state).
 
 To restore:
 
-1. Stop `paperless-web.service` (which stops its grouped units too) on the
-   stack's page.
+1. Stop `paperless-web`, `paperless-scheduler`, `paperless-task-queue` and
+   `paperless-consumer` on the stack's page.
 2. Restore the three folders from your backup.
 3. Replace the `paperless` database from the dump in `/var/backup/postgresql`.
-4. Start `paperless-web.service` again and rebuild the search index if needed.
+4. Start the four Paperless services again and rebuild the search index.
 
 To replace the database from the host, run:
 
@@ -113,11 +114,14 @@ systemd-run -M paperless --wait --pipe --setenv=PATH=/run/current-system/sw/bin 
    zstdcat /var/backup/postgresql/paperless.sql.zstd | runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q postgres'
 ```
 
-If `/var/lib/paperless/index` was excluded from the backup, rebuild the search
-index after starting the services:
+If `/var/lib/paperless/index` or `/documents/thumbnails` were excluded from the
+backup, rebuild them after starting the services:
 
 ```bash
-systemd-run -M paperless --wait --pipe -- /run/current-system/sw/bin/paperless-manage document_index reindex --no-progress-bar
+systemd-run -M paperless --wait --pipe --setenv=PATH=/run/current-system/sw/bin -- \
+  /run/current-system/sw/bin/paperless-manage document_index reindex --no-progress-bar
+systemd-run -M paperless --wait --pipe --setenv=PATH=/run/current-system/sw/bin -- \
+  /run/current-system/sw/bin/paperless-manage document_thumbnails --no-progress-bar
 ```
 
 <!-- manifest:start -->
