@@ -1,0 +1,83 @@
+{
+  "$schema": "https://homelab-ngx.com/schema/stack-1.json",
+  "version": "1.1",
+  "name": "paperless",
+  "description": "Paperless-ngx document management system with OCR, PostgreSQL, Redis, Apache Tika and Gotenberg.",
+  "nixpkgs": "nixos-unstable",
+  "icon": "paperless-ngx",
+  "services": [
+    {
+      "unit": "paperless-web.service",
+      "label": "Paperless-ngx",
+      "description": "Document management system to scan, index and archive your documents.",
+      "upstream": "https://docs.paperless-ngx.com",
+      "icon": "paperless-ngx",
+      "package": "config.services.paperless.package",
+      "with": ["paperless-scheduler.service", "paperless-task-queue.service", "paperless-consumer.service"]
+    },
+    { "unit": "postgresql.service", "label": "PostgreSQL", "upstream": "https://www.postgresql.org" },
+    { "unit": "redis-paperless.service", "label": "Redis", "upstream": "https://redis.io", "icon": "redis" },
+    { "unit": "tika.service", "label": "Apache Tika", "upstream": "https://tika.apache.org", "icon": "apache" },
+    { "unit": "gotenberg.service", "label": "Gotenberg", "upstream": "https://gotenberg.dev" }
+  ],
+  "grants": {
+    "routes": [{ "host": "paperless", "port": 28981, "max_body": "1GB" }]
+  },
+  "variables": [
+    {
+      "name": "MEDIA_DIR",
+      "kind": "path",
+      "required": true,
+      "mount": "/pool/paperless/media",
+      "owner": "paperless",
+      "group": "paperless",
+      "description": "Paperless-ngx documents folder: originals, archive PDFs and thumbnails. The stack's paperless user and group take its owner and group."
+    },
+    {
+      "name": "CONSUME_DIR",
+      "kind": "path",
+      "mount": "/pool/paperless/consume",
+      "owner": "paperless",
+      "group": "paperless",
+      "description": "Optional scan drop folder. Files added here are imported and deleted. Share the same host folder from stack-samba for network scanners."
+    },
+    {
+      "name": "ADMIN_PASSWORD",
+      "kind": "secret",
+      "description": "Password for the initial admin account. Unset, the stack makes a random one at the first start and writes it to /var/lib/paperless/first-admin-password."
+    },
+    {
+      "name": "PAPERLESS_OCR_LANGUAGE",
+      "kind": "env",
+      "description": "Tesseract OCR language codes joined by '+', such as eng+deu. Unset, Paperless uses eng."
+    },
+    {
+      "name": "OIDC_ISSUER_URL",
+      "kind": "env",
+      "description": "Your OIDC provider's issuer URL, such as https://auth.example.com. Set it with the two below to sign in through the provider."
+    },
+    { "name": "OIDC_CLIENT_ID", "kind": "env", "description": "The client ID the provider gave Paperless-ngx." },
+    { "name": "OIDC_CLIENT_SECRET", "kind": "secret", "description": "The client secret the provider gave Paperless-ngx." }
+  ],
+  "backup": {
+    "prepare": "postgresqlBackup-paperless.service",
+    "folders": [
+      { "label": "Database dump", "path": "/var/backup/postgresql" },
+      {
+        "label": "Documents",
+        "variable": "MEDIA_DIR",
+        "exclude": [{ "pattern": "/documents/thumbnails/**", "reason": "Generated thumbnails. Paperless-ngx makes them again." }]
+      },
+      {
+        "label": "Paperless state",
+        "path": "/var/lib/paperless",
+        "exclude": [
+          { "pattern": "/index/**", "reason": "Search index. Paperless-ngx rebuilds it from the database." },
+          { "pattern": "/log/**", "reason": "Log files." },
+          { "pattern": "/celerybeat-schedule.db*", "reason": "Celery scheduler state. Rebuilt on start." }
+        ]
+      }
+    ]
+  },
+  "health": { "http": { "port": 28981, "path": "/accounts/login/" } }
+}
