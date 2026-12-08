@@ -134,6 +134,11 @@ in
   # assigns a stack uid above 1000.
   users.users.paperless.isSystemUser = true;
 
+  # Paperless-ngx 3.5.x uses gotenberg-client 1.2 against Gotenberg 8's API;
+  # nixpkgs' gotenberg moved to v9, which removed /forms/pdfengines/merge and
+  # renamed the pdfa field. Pin Gotenberg 8 until Paperless-ngx supports v9.
+  services.gotenberg.package = pkgs.callPackage ./gotenberg.nix { };
+
   # Pinned: a new major version needs a dump and restore.
   services.postgresql.package = pkgs.postgresql_17;
 
